@@ -26,8 +26,9 @@ the numbers for each cell, or read the [table](docs/baltic_2026-12-23.csv).*
 ## Idea
 
 Aircraft broadcast how much they trust their own position, as NIC (integrity)
-and NACp (accuracy). When these values drop for many aircraft in the same area
-at the same time, GPS jamming is one possible cause. When they drop for a single
+and NACp (accuracy). **This tool decides with NIC only.** NACp is saved with the data, but no
+map, rule or estimate uses it. When NIC drops for many aircraft in the same area
+at the same time, GPS jamming is one possible cause. When it drops for a single
 aircraft, a faulty device is more likely.
 
 ## Roadmap
@@ -316,7 +317,9 @@ available yet. It is the only one with a known source, so real accuracy is still
 
 The [map](https://ismailefeozcan.github.io/gps-jammer-hunter/) shows 32 windows of three hours. It
 draws the aircraft at their height (12 times larger than real), or the share of affected
-aircraft as columns, and the possible source area on the ground.
+aircraft as columns, and the possible source area on the ground. The columns cover the whole
+wider region (51 to 62°N, 10 to 34°E) and count aircraft as in stage 1. The estimate uses only
+the aircraft from 51 to 57.5°N and 12 to 25.5°E.
 
 - The source is always drawn as an area, never as a point.
 - 20 of the 32 windows are grey and marked as weak: all that start at 00:00, 06:00, 09:00, 12:00
