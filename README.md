@@ -45,6 +45,10 @@ region: 4 MB for this day. The second script writes the HTML map, the picture an
 the table to `docs/`. The third does the same for the events of stage 2. Run the
 tests with `python -m pytest`.
 
+To map only some hours, add `--start-hour` and `--end-hour` (UTC, the end hour is not included),
+for example `python scripts/build_map.py --date 2026-12-23 --start-hour 19 --end-hour 23 --out-dir evening`.
+Without `--out-dir` it replaces the full-day map in `docs/`.
+
 Stage 3 needs a wider region (about 14 MB per day) and the terrain (about 1 GB is read,
 1 MB is saved):
 
@@ -199,11 +203,14 @@ there would explain all clues:
 3. **Terrain.** `terrain.py` checks if a hill blocks the path (Copernicus DEM, 1 km cells).
 4. **Least squares** then refines the best grid place to a point.
 5. **Area.** The scores become probabilities. The 90% area is the smallest area that holds
-   90% of the probability.
+   90% of the probability in this model. It is not a promise that the source is inside in 90%
+   of real cases (see the test below).
 
 Aircraft are not independent clues, because the model is wrong in the same way for all of
 them. Counting them fully gave areas that were far too small, so their total weight is
-limited. The limit was set on imaginary jammers of 20 December.
+limited. The limit was set on imaginary jammers of 20 December. It is a compromise: on that
+day the 90% area held the true place in 100% of the Baltic cases, but only in 75% of the Alps
+cases. A stricter limit fits the Alps better and makes the Baltic areas about four times larger.
 
 ### Test on imaginary jammers
 
@@ -215,21 +222,37 @@ unknown antenna height and jammers that are on for only part of the time.
 | Case (62 to 64 jammers each) | Typical error | 90% of errors below | True place inside the 90% area | Typical 90% area |
 |---|---|---|---|---|
 | Baltic, one jammer: horizon only | 64 km | 280 km | 47% | 13,000 km² |
-| Baltic, one jammer: horizon and power | **28 km** | 80 km | **100%** | 20,000 km² |
-| Baltic with hills, terrain ignored | 29 km | 190 km | 90% | 27,000 km² |
+| Baltic, one jammer: horizon and power | **26 km** | 87 km | **100%** | 20,000 km² |
+| Baltic with hills, terrain ignored | 31 km | 190 km | 90% | 27,000 km² |
 | Baltic with hills, terrain used | 24 km | 190 km | 95% | 24,000 km² |
-| Alps, terrain ignored | 71 km | 134 km | 72% | 22,000 km² |
-| Alps, terrain used | 44 km | 138 km | **73%** | 13,000 km² |
+| Alps, terrain ignored | 74 km | 130 km | 72% | 22,000 km² |
+| Alps, terrain used | 45 km | 138 km | **73%** | 13,000 km² |
 | Baltic, **two** jammers | **118 km** | 312 km | **55%** | 30,000 km² |
 
 - The horizon alone is not enough, because many jammers do not reach it.
-- Terrain matters in the mountains and hardly matters in the flat Baltic. In the Alps the
-  "90%" area is too confident, even with terrain.
+- The "90%" area is not a true 90%. In the Baltic it is too careful (100% without hills). In
+  the Alps it is too confident (73%), even with terrain.
+- Terrain matters in the mountains and hardly matters in the flat Baltic.
 - With two jammers the estimate breaks down, and nothing in the output warns about it. (The
   error is measured to one of the two, so finding the other one counts as a miss.)
 - The usual error ellipse of least squares is not honest here. The formal 95% ellipse
-  contained the true place in 52% of the Baltic cases, and almost never with terrain. This
-  is why the tool shows the grid area instead.
+  contained the true place in 52% of the Baltic cases without hills. With terrain it was 25%
+  in the Baltic and 2% in the Alps. This is why the tool shows the grid area instead.
+
+**The test is partly circular.** The simulation and the estimator both assume that power falls
+as in free space, that the horizon works the same way, and that the jammer sends equally in all
+directions. A side check changed one of these at a time (Baltic, no hills, 61 to 63 jammers
+each, a coarser 16 km grid):
+
+| Imaginary jammer | Typical error | True place inside the 90% area |
+|---|---|---|
+| Same as in the test | 26 km | 98% |
+| Power falls faster with distance | 32 km | 98% |
+| Weak effect on aircraft high above the jammer | 23 km | 98% |
+| **Sends mainly into a 120° sector** | **161 km** | **39%** |
+
+If the real jammer uses a directional antenna, the estimate can be far off, and nothing in the
+output warns about it. This check is not part of the scripts.
 
 All numbers are in [stage3_test.csv](docs/stage3_test.csv). The simulation and the weight limit
 were improved twice after first results on 20 December and one early Alps run. The test
@@ -237,17 +260,31 @@ jammers in the table are new, but the Alps runs use the same traffic days as tha
 
 ### Result for the Kaliningrad region, 20 to 23 December 2026
 
-- All 32 windows had enough affected aircraft. The best agreement is around the northern
-  coast of the Kaliningrad region: one place there is inside the 90% area of 97% of the windows.
+- All 32 windows had enough affected aircraft. The areas overlap most around the northern
+  coast of the Kaliningrad region, where one place is inside 31 of the 32 areas. This overlap
+  alone proves **nothing**: with shuffled data it is just as high (97% to 100%), because
+  very large areas always overlap.
+- Better evidence is the size of the areas. In a side check on a 16 km grid the 90% area covers
+  on average 15% of the searched area. When the affected label is shuffled among the
+  aircraft, it covers about 75%. So the result comes from which aircraft were affected,
+  not from the routes or the edge of the search.
+- **Daytime estimates are weak.** They depend on the choice of the searched area. When the
+  whole wider region is searched, 13 of the 16 windows between 06:00 and 18:00 UTC move by
+  more than 190 km, most of them far to the north-east, where other sources are likely. The 12
+  windows that start at 03:00, 18:00 and 21:00 stay within 40 km. Even inside the normal search
+  area, the daytime points lie about 90 km east of the night ones. That is more likely a
+  weakness of the method than a moving source.
 - The typical 90% area is 48,000 km² by day and night together, as large as a small country.
   From 21:00 to 24:00 UTC it is about 5,000 km².
 - In the 12 evening and night windows, the typical point moves less than 15 km when NIC
   below 6 is used as the limit, or when the eastern, northern or southern edge of the data
-  is cut off.
+  is cut off. A separate repeat on a coarser 16 km grid gave 8 to 32 km, with the largest
+  shift when the southern edge was cut (at 53.5°N).
 - The method does not always point there: imaginary jammers at six places in and around the
   region were found near their own place, with a typical shift of about 20 km or less.
 
-The last two are side checks without terrain, and they are not part of the scripts.
+The shuffling, the wider search and the last two points are side checks without terrain, and
+they are not part of the scripts.
 
 **What this does not show.** The agreement between windows is not independent proof, because
 the same routes repeat every day and an error of the method would repeat with them. One jammer
@@ -285,6 +322,9 @@ available yet. It is the only one with a known source, so real accuracy is still
   the Horizon" (Schäfer et al.), work by the Stanford GPS Lab (Liu et al., 2022) and
   [Locating GNSS Interference Sources using ADS-B with Non-linear Least Squares](https://navi.ion.org/content/72/3/navi.716)
   (NAVIGATION, 2025).
+
+**AI-assisted project.** I defined the problem, the scope and the limits, and made
+adjustments along the way.
 
 ## Data and license
 

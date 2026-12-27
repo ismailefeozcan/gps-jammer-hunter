@@ -128,7 +128,8 @@ def one_case(job):
             result |= {f"level_{budget}": level[cell],
                        f"area90_{budget}": (level < 0.9).sum() * STEP_KM ** 2,
                        f"area50_{budget}": (level < 0.5).sum() * STEP_KM ** 2}
-        best = np.argmax(probability)
+        # The error belongs to the weight limit that locate_source.py really uses.
+        best = np.argmax(to_probability(scores, evidence_weight(row["aircraft"])))
         result["error_km"] = error(lat[best], lon[best])
         rows.append(result)
         if use_power:

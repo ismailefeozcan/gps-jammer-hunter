@@ -4,9 +4,9 @@ Every aircraft gives a clue. One with low NIC must be able to "see" the jammer.
 One with normal NIC is probably below its horizon or far away from it. We try
 every place on a grid and ask how well a jammer there would explain all clues.
 
-The answer is an area, not a point. "90% area" means: when we repeat this on
-imaginary jammers, the true place is inside about 90% of the time
-(evaluate_source.py measures it).
+The answer is an area, not a point. The "90% area" holds 90% of the probability in
+our model. That is not a promise: on imaginary jammers the true place was inside it
+in 100% of the Baltic cases but only 73% of the Alps cases (evaluate_source.py).
 
 ONE jammer is assumed. If there are several, or a moving one, the area is wrong.
 
