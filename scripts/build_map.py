@@ -233,15 +233,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--date", default="2026-12-23", help="YYYY-MM-DD (UTC)")
     parser.add_argument("--region", default="baltic", choices=REGIONS)
+    parser.add_argument("--start-hour", type=int, default=0, help="first hour, UTC")
+    parser.add_argument("--end-hour", type=int, default=24, help="end hour, not included")
     parser.add_argument("--out-dir", type=Path, default=Path("docs"))
     args = parser.parse_args()
 
     name = f"{args.region}_{args.date}"
     points = pd.read_parquet(Path("data") / f"{name}.parquet")
+    hours = points["time"].dt.hour
+    points = points[(hours >= args.start_hour) & (hours < args.end_hour)]
     cells = count_cells(points)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    title = f"Share of aircraft with low NIC (below {NORMAL_NIC}), {args.date} UTC"
+    title = f"Share of aircraft with low NIC (below {NORMAL_NIC}), {args.date} {args.start_hour}-{args.end_hour} UTC"
     draw_html(cells, REGIONS[args.region], title, args.out_dir / f"{name}.html")
     draw_png(cells, REGIONS[args.region], title, args.out_dir / f"{name}.png")
     cells.to_csv(args.out_dir / f"{name}.csv", index=False)
