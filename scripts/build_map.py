@@ -26,7 +26,7 @@ from matplotlib.patches import Patch, Polygon
 from check_nic_nacp import REGIONS
 from extract_region import NORMAL_NIC
 
-H3_RESOLUTION = 4   # hexagons about 45 km across
+H3_RESOLUTION = 4   # hexagons about 41 km across in this region
 MIN_POINTS = 2      # one odd reading is not enough to call an aircraft affected
 MIN_AIRCRAFT = 5    # below this a percentage means very little, so no colour
 
@@ -181,9 +181,9 @@ def draw_html(cells, box, title, out):
     page.save(out)
 
 
-def draw_png(cells, box, title, out):
+def draw_base(axis, box):
+    """Land, borders, place names and limits: the same for every PNG map."""
     south, north, west, east = box
-    figure, axis = plt.subplots(figsize=(11, 8), dpi=130)
     axis.set_facecolor("#e9eef2")
     shapes = json.loads(BORDERS_FILE.read_text(encoding="utf-8"))["features"]
     for shape in shapes:
@@ -195,29 +195,34 @@ def draw_png(cells, box, title, out):
             axis.add_patch(Polygon(polygon[0], facecolor="#f4f4f2", edgecolor="none"))
             axis.add_patch(Polygon(polygon[0], fill=False, edgecolor="#6f6f6f",
                                    linewidth=0.8, zorder=3))
-    for row in cells.itertuples():
-        ring = [(lon, lat) for lat, lon in h3.cell_to_boundary(row.cell)]
-        lost = position_mostly_lost(row)
-        axis.add_patch(Polygon(ring, facecolor=colour_for(row.low_nic_percent),
-                               edgecolor="#111111" if lost else "white",
-                               linewidth=1.4 if lost else 0.8, zorder=2.5 if lost else 2))
     axis.set_xlim(west, east)
     axis.set_ylim(south, north)
     # One degree of longitude is shorter than one of latitude this far north.
     axis.set_aspect(1 / math.cos(math.radians((south + north) / 2)))
     axis.set_xlabel("Longitude (degrees east)")
     axis.set_ylabel("Latitude (degrees north)")
+    for place, lon, lat in PLACE_LABELS:
+        if west < lon < east and south < lat < north:
+            axis.text(lon, lat, place, ha="center", fontsize=9, color="#222222", zorder=4,
+                      bbox={"facecolor": "white", "alpha": 0.75, "edgecolor": "none",
+                            "pad": 1.5})
+
+
+def draw_png(cells, box, title, out):
+    figure, axis = plt.subplots(figsize=(11, 8), dpi=130)
+    draw_base(axis, box)
+    for row in cells.itertuples():
+        ring = [(lon, lat) for lat, lon in h3.cell_to_boundary(row.cell)]
+        lost = position_mostly_lost(row)
+        axis.add_patch(Polygon(ring, facecolor=colour_for(row.low_nic_percent),
+                               edgecolor="#111111" if lost else "white",
+                               linewidth=1.4 if lost else 0.8, zorder=2.5 if lost else 2))
     axis.set_title(title, loc="left", fontsize=12)
     handles = [Patch(color=colour, label=label) for colour, label in legend_labels()]
     handles.append(Patch(facecolor="white", edgecolor="#111111", label=LOST_LABEL))
     axis.legend(handles=handles,
                 title="Aircraft with low NIC", loc="upper left",
                 bbox_to_anchor=(1.01, 1), frameon=False, alignment="left")
-    for place, lon, lat in PLACE_LABELS:
-        if west < lon < east and south < lat < north:
-            axis.text(lon, lat, place, ha="center", fontsize=9, color="#222222", zorder=4,
-                      bbox={"facecolor": "white", "alpha": 0.75, "edgecolor": "none",
-                            "pad": 1.5})
     axis.annotate(CREDIT, (0, -0.09), xycoords="axes fraction", fontsize=8,
                   color="#555555")
     figure.savefig(out, bbox_inches="tight")

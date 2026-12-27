@@ -4,3 +4,4 @@ matplotlib
 pandas
 pyarrow
 pytest
+scikit-learn

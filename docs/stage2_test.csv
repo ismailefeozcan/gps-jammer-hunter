@@ -1,0 +1,13 @@
+method,detection_rate,false_alarm_rate,gain_low,gain_high,jammers
+rule,0.8321,0.0593,,,normal
+"rule, neighbours only (ring 1)",0.7455,0.0507,,,normal
+"logistic regression, same numbers as rule",0.7881,0.057,-0.049,-0.0385,normal
+"random forest, same numbers as rule",0.686,0.0585,-0.1542,-0.138,normal
+"logistic regression, all numbers",0.8256,0.0585,-0.0126,-0.0006,normal
+"random forest, all numbers",0.8489,0.0585,0.0095,0.0238,normal
+rule,0.4899,0.0114,,,short reach
+"rule, neighbours only (ring 1)",0.5105,0.0122,,,short reach
+"logistic regression, same numbers as rule",0.3377,0.0107,-0.1674,-0.1378,short reach
+"random forest, same numbers as rule",0.3044,0.0099,-0.2016,-0.1694,short reach
+"logistic regression, all numbers",0.3595,0.0107,-0.1477,-0.1131,short reach
+"random forest, all numbers",0.4054,0.0107,-0.1036,-0.0647,short reach

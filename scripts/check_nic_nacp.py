@@ -26,6 +26,8 @@ REGIONS = {
     "world": (-90, 90, -180, 180),
     "baltic": (53.0, 60.0, 14.0, 30.0),
     "kaliningrad": (53.5, 56.0, 18.0, 24.0),
+    # Little interference expected: used as quiet background in stage 2.
+    "germany": (47.0, 54.0, 5.0, 14.0),
 }
 
 # Positions of values inside one trace point (see readsb README-json.md)
