@@ -1,0 +1,336 @@
+<!doctype html>
+<!-- Stage 4: 3D map with a time slider. The data comes from scripts/build_viewer.py. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPS Jammer Hunter: 3D map</title>
+<meta name="description" content="GPS interference around Kaliningrad seen by aircraft, and the area where one jammer could be. 20 to 23 December 2026.">
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light; --ink: #222; --soft: #595959; --line: #cfcfcb;
+          --low: #c95a1c; --normal: #7c868f; --area: #6b3fa0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; display: grid; grid-template: 1fr auto / 340px 1fr;
+         grid-template-areas: "side map" "time time"; color: var(--ink); background: #fff;
+         font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+  #side { grid-area: side; overflow-y: auto; padding: 18px 20px; border-right: 1px solid var(--line); }
+  #map { grid-area: map; position: relative; overflow: hidden; background: #dfe6eb; }
+  #time { grid-area: time; padding: 10px 20px 12px; border-top: 1px solid var(--line);
+          display: grid; grid-template-columns: auto 1fr; gap: 0 18px; align-items: center; }
+  h1 { font-size: 21px; line-height: 1.25; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 18px 0 6px; }
+  p { margin: 0 0 8px; }
+  a { color: #4b2a78; }
+  .soft { color: var(--soft); font-size: 13px; }
+  #chip { position: absolute; top: 12px; left: 12px; z-index: 1; background: #fffffff0; border: 1px solid var(--line);
+          border-radius: 5px; padding: 7px 12px; pointer-events: none; }
+  #when { font-size: 17px; font-weight: 600; }
+  #badge { border: 1px solid; border-left-width: 6px; border-radius: 4px; padding: 7px 10px; font-size: 14px; margin-top: 14px; }
+  #badge.steady { border-color: var(--area); }
+  #badge.weak { border-color: #6a6a6a; border-style: dashed; border-left-style: solid; background: #f3f3f1; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 10px 0 0; }
+  dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+  label { display: block; padding: 3px 0; cursor: pointer; }
+  fieldset { border: 0; padding: 0; margin: 0; }
+  legend { padding: 18px 0 6px; font-weight: 700; }
+  .key { display: flex; align-items: center; gap: 9px; margin: 4px 0; font-size: 14px; }
+  .key i { flex: none; width: 16px; height: 16px; }
+  .dot { border-radius: 50%; transform: scale(.65); }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; font-weight: 700; }
+  ul { margin: 8px 0; padding-left: 18px; }
+  li { margin-bottom: 6px; }
+  button { font: inherit; padding: 7px 0; width: 84px; border: 1px solid #4b2a78; border-radius: 5px;
+           background: #4b2a78; color: #fff; cursor: pointer; }
+  :focus-visible { outline: 3px solid #e09b2d; outline-offset: 2px; }
+  #bars { display: flex; height: 46px; align-items: flex-end; }
+  #bars div { flex: 1; height: 100%; display: flex; align-items: flex-end; padding: 0 1px; cursor: pointer; }
+  #bars span { width: 100%; background: var(--area); border-radius: 3px 3px 0 0; }
+  #bars .weak span { background: repeating-linear-gradient(135deg, #b5b5b1 0 3px, #e4e4e1 3px 6px); }
+  #bars .now { background: #ece6f4; box-shadow: inset 0 -2px #4b2a78; }
+  #slider { width: 100%; margin: 4px 0 0; accent-color: #4b2a78; display: block; }
+  #days { display: flex; font-size: 13px; color: var(--soft); }
+  #days span { flex: 1; border-left: 1px solid var(--line); padding-left: 5px; }
+  #tip { position: absolute; pointer-events: none; background: #fff; border: 1px solid var(--line);
+         border-radius: 4px; padding: 5px 9px; font-size: 13px; max-width: 230px; display: none; z-index: 2; }
+  #error { position: absolute; inset: 0; display: none; place-items: center; padding: 30px; text-align: center; }
+  @media (max-width: 760px) {
+    body { height: auto; grid-template: 62dvh auto auto / 1fr; grid-template-areas: "map" "time" "side"; }
+    #side { border: 0; } #time { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+    #days span { font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<main id="side">
+  <h1>GPS Jammer Hunter</h1>
+  <p>Where aircraft report poor GPS quality around Kaliningrad, and where a single jammer could be.</p>
+
+  <div id="badge"></div>
+  <dl>
+    <dt>Aircraft used as clues</dt><dd id="aircraft"></dd>
+    <dt>With low NIC</dt><dd id="affected"></dd>
+    <dt>Size of the 90% area</dt><dd id="size"></dd>
+  </dl>
+
+  <fieldset>
+    <legend>Show</legend>
+    <label><input type="radio" name="view" value="aircraft" checked> Aircraft at their height</label>
+    <label><input type="radio" name="view" value="cells"> Share of affected aircraft per hexagon</label>
+    <label><input type="checkbox" id="showArea" checked> Possible source area</label>
+  </fieldset>
+
+  <div id="keyAircraft">
+    <div class="key"><i class="dot" style="background:var(--low)"></i>Low NIC, with a line to the ground</div>
+    <div class="key"><i class="dot" style="background:var(--normal)"></i>Normal NIC</div>
+  </div>
+  <div id="keyCells" hidden>
+    <div class="key" id="ramp"></div>
+    <p class="soft">Taller and darker: larger share of aircraft with low NIC. Hexagons with fewer than
+      5 aircraft are not drawn. Missing data is not a clean signal.</p>
+  </div>
+  <div id="keyArea"></div>
+  <p class="soft">Drag to move. Hold Ctrl or the right mouse button and drag to turn.
+    Aircraft heights are drawn 12 times larger than real.</p>
+
+  <details open>
+    <summary>What this does not show</summary>
+    <ul>
+      <li>The source area is a <b>model estimate</b>. No other source confirms it, and its real accuracy is unknown.</li>
+      <li><b>One</b> jammer is assumed. If there are several, or it sends mainly in one direction, the area can be
+        far off, and nothing here warns about it.</li>
+      <li>"90%" is what the model believes. On imaginary jammers the true place was inside the area in 100% of the
+        cases in one test region and 73% in another.</li>
+      <li>In grey, striped windows the estimate is weak: it moves far away when a wider region is searched. Its daily
+        shift to the east is probably an error of the method, <b>not a moving jammer</b>.</li>
+      <li>Low NIC does not prove jamming. Faults and poor coverage can look similar.</li>
+    </ul>
+  </details>
+  <details>
+    <summary>How it works</summary>
+    <p style="margin-top:8px">Aircraft broadcast how much they trust their own position (NIC). An aircraft with low
+      NIC must be able to "see" the jammer. One with normal NIC is probably below its horizon or far away. The tool
+      tries every place in the searched box and keeps those that explain the aircraft best. It takes the curve of the
+      Earth, the distance and the hills into account.</p>
+    <p>One dot is one aircraft in ten minutes. Only aircraft from 51 to 57.5°N and 12 to 25.5°E are used and shown.</p>
+  </details>
+  <p style="margin-top:14px"><a href="https://github.com/ismailefeozcan/gps-jammer-hunter">Code, tests and full limits on GitHub</a>.
+    <a href="source_kaliningrad_2026-12-20.csv">Numbers of all windows (CSV)</a></p>
+  <p class="soft" id="credit"></p>
+</main>
+
+<section id="map" aria-label="3D map">
+  <div id="chip" aria-live="polite"><div id="when"></div><div id="status"></div></div>
+  <div id="tip"></div>
+  <div id="error">The 3D map could not start. It needs a browser with WebGL2 turned on, and the files
+    viewer_data.js and lib/ next to this page.</div>
+</section>
+
+<section id="time" aria-label="Time">
+  <button id="play">Play</button>
+  <div>
+    <div class="soft">Share of aircraft with low NIC in each three-hour window (UTC). Grey stripes: weak source estimate.</div>
+    <div id="bars" aria-hidden="true"></div>
+    <input id="slider" type="range" min="0" step="1" aria-label="Three-hour window">
+    <div id="days" aria-hidden="true"></div>
+  </div>
+</section>
+
+<script src="lib/deck.gl-10.0.0.min.js"></script>
+<script src="viewer_data.js"></script>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+if (typeof deck === "undefined" || typeof VIEWER_DATA === "undefined"
+    || !document.createElement("canvas").getContext("webgl2")) {
+  byId("error").style.display = "grid";
+  throw new Error("WebGL2, deck.gl or the data file is missing");
+}
+const DATA = VIEWER_DATA;
+const HEIGHT_FACTOR = 12;         // real heights would look flat at this scale
+const CELL_METRES = 1500;         // height of a hexagon for each percent
+const FRAME_MS = 1100;
+const LOW = [201, 90, 28], NORMAL = [124, 134, 143], AREA = [107, 63, 160], WEAK = [95, 95, 95];
+// Same steps and colours as the map of stage 1: (upper limit in percent, colour)
+const STEPS = [[5, [253, 232, 215]], [15, [249, 195, 154]], [30, [239, 145, 80]],
+               [50, [201, 90, 28]], [100, [125, 47, 8]]];
+const two = number => String(number).padStart(2, "0");
+
+// Unpack a window only when it is shown, then keep it.
+const unpacked = new Map();
+function unpack(index) {
+  if (!unpacked.has(index)) {
+    const source = DATA.windows[index], clues = [];
+    for (let i = 0; i < source.clues.length; i += 4) {
+      const [lat, lon, height, affected] = source.clues.slice(i, i + 4);
+      clues.push({ lon: lon / 100, lat: lat / 100, height, affected });
+    }
+    unpacked.set(index, {
+      clues, low: clues.filter(clue => clue.affected),
+      cells: source.cells.map(([cell, aircraft, affected]) => ({
+        outline: DATA.hexagons[cell], aircraft, affected, percent: 100 * affected / aircraft })),
+      inner: areaShapes(source.area, "2"), outer: areaShapes(source.area, "12") });
+  }
+  return unpacked.get(index);
+}
+
+// Turn the grid places of an area into rows of rectangles and an outline.
+function areaShapes(area, codes) {
+  const rows = [], edges = [];
+  if (!area) return { rows, edges };
+  const { south, west, high, wide, columns } = DATA.grid, count = area.length / columns;
+  const isIn = (r, c) => r >= 0 && c >= 0 && r < count && c < columns && codes.includes(area[r * columns + c]);
+  const point = (r, c) => [west + c * wide, south + r * high];
+  for (let r = 0; r < count; r++) {
+    let from = null;
+    for (let c = 0; c <= columns; c++) {
+      if (isIn(r, c)) {
+        if (from === null) from = c;
+        if (!isIn(r - 1, c)) edges.push([point(r, c), point(r, c + 1)]);
+        if (!isIn(r + 1, c)) edges.push([point(r + 1, c), point(r + 1, c + 1)]);
+        if (!isIn(r, c - 1)) edges.push([point(r, c), point(r + 1, c)]);
+        if (!isIn(r, c + 1)) edges.push([point(r, c + 1), point(r + 1, c + 1)]);
+      } else if (from !== null) {
+        rows.push([point(r, from), point(r, c), point(r + 1, c), point(r + 1, from)]);
+        from = null;
+      }
+    }
+  }
+  return { rows, edges };
+}
+
+const [south, north, westSide, east] = DATA.search_box;
+const flat = { depthCompare: "always", depthWriteEnabled: false };
+const state = { index: 0, view: "aircraft", area: true, timer: null };
+
+function layers() {
+  const now = DATA.windows[state.index], shapes = unpack(state.index);
+  const colour = now.steady ? AREA : WEAK;
+  const fill = (id, rows, alpha) => new deck.SolidPolygonLayer({
+    id, data: rows, getPolygon: row => row, getFillColor: [...colour, alpha],
+    visible: state.area, parameters: flat, updateTriggers: { getFillColor: now.steady } });
+  const edge = (id, edges, width) => new deck.LineLayer({
+    id, data: edges, getSourcePosition: line => line[0], getTargetPosition: line => line[1],
+    getColor: colour, getWidth: width, visible: state.area, parameters: flat,
+    updateTriggers: { getColor: now.steady } });
+  const inAir = clue => [clue.lon, clue.lat, clue.height * HEIGHT_FACTOR];
+  return [
+    new deck.GeoJsonLayer({ id: "land", data: DATA.borders, getFillColor: [244, 244, 242],
+      getLineColor: [140, 140, 140], lineWidthMinPixels: 1, parameters: flat }),
+    fill("area90", shapes.outer.rows, now.steady ? 60 : 30),
+    fill("area50", shapes.inner.rows, now.steady ? 95 : 35),
+    edge("edge90", shapes.outer.edges, now.steady ? 2.5 : 1.2),
+    new deck.PathLayer({ id: "box", data: [[[westSide, south], [east, south], [east, north], [westSide, north], [westSide, south]]],
+      getPath: path => path, getColor: [90, 90, 90, 130], getWidth: 1, widthUnits: "pixels", visible: state.area, parameters: flat }),
+    new deck.TextLayer({ id: "places", data: state.area ? [...DATA.places, ["searched area", east - 1.1, south - 0.13]] : DATA.places, getText: place => place[0],
+      getPosition: place => [place[1], place[2]], getSize: 14, sizeMinPixels: 14, sizeMaxPixels: 14, getColor: [60, 60, 60], fontFamily: "system-ui, sans-serif",
+      fontWeight: 600, parameters: flat }),
+    new deck.LineLayer({ id: "stems", data: shapes.low, getSourcePosition: clue => [clue.lon, clue.lat, 0],
+      getTargetPosition: inAir, getColor: [...LOW, 70], getWidth: 1, visible: state.view === "aircraft" }),
+    new deck.ScatterplotLayer({ id: "aircraft", data: shapes.clues, getPosition: inAir, billboard: true,
+      radiusUnits: "pixels", getRadius: clue => clue.affected ? 4 : 2, stroked: false,
+      getFillColor: clue => clue.affected ? LOW : [...NORMAL, 170], pickable: true, visible: state.view === "aircraft" }),
+    new deck.PolygonLayer({ id: "cells", data: shapes.cells, getPolygon: cell => cell.outline, extruded: true, material: false,
+      getElevation: cell => cell.percent * CELL_METRES, getFillColor: cell => [...STEPS.find(([limit]) => cell.percent <= limit)[1], 215],
+      pickable: true, visible: state.view === "cells" })
+  ];
+}
+
+const phone = window.matchMedia("(max-width: 760px)").matches;
+const map = new deck.Deck({
+  parent: byId("map"),
+  initialViewState: { longitude: 20.2, latitude: 54.6, zoom: phone ? 4.3 : 5.6, pitch: 50, bearing: -12,
+                      minZoom: 3.8, maxZoom: 9, maxPitch: 75 },
+  controller: true, layers: [],
+  onHover: showTip,
+  onError: error => { console.error(error); }
+});
+
+function showTip({ object, layer, x, y }) {
+  const tip = byId("tip");
+  if (!object) { tip.style.display = "none"; return; }
+  tip.textContent = layer.id === "cells"
+    ? `${object.affected} of ${object.aircraft} aircraft with low NIC (${object.percent.toFixed(0)}%)`
+    : `${object.affected ? "Low" : "Normal"} NIC, height ${(object.height / 1000).toFixed(1)} km`;
+  tip.style.display = "block";
+  const room = byId("map").clientWidth - tip.offsetWidth - 8;
+  tip.style.left = `${Math.min(x + 12, room)}px`;
+  tip.style.top = `${Math.max(y - 40, 4)}px`;
+}
+
+function describe(now) {
+  const start = new Date(now.start), end = new Date(start.getTime() + DATA.window_hours * 3600e3);
+  const day = start.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  return `${day}, ${two(start.getUTCHours())}:00 to ${two(end.getUTCHours() || 24)}:00 UTC`;
+}
+
+function show(index) {
+  state.index = index;
+  const now = DATA.windows[index], known = now.area !== null;
+  byId("slider").value = index;
+  byId("slider").setAttribute("aria-valuetext", describe(now));
+  byId("when").textContent = describe(now);
+  byId("badge").className = known && now.steady ? "steady" : "weak";
+  byId("badge").textContent = !known ? "No estimate: too few affected aircraft."
+    : now.steady ? "Steadier estimate. It stays in place when a wider region is searched. It is still not confirmed."
+    : "Weak estimate. In windows at this time of day the area often jumps when a wider region is searched. Do not read it as a location.";
+  byId("status").textContent = !known ? "No source estimate" : now.steady ? "Steadier source estimate, not confirmed" : "Weak source estimate, not a location";
+  byId("aircraft").textContent = now.aircraft;
+  byId("affected").textContent = `${now.affected} (${(100 * now.affected / now.aircraft).toFixed(0)}%)`;
+  byId("size").textContent = known ? `${(Math.round(now.area90_km2 / 100) * 100).toLocaleString("en-US")} km²` : "none";
+  [...byId("bars").children].forEach((bar, i) => bar.classList.toggle("now", i === index));
+  const rgb = now.steady ? AREA : WEAK;
+  byId("keyArea").innerHTML = [["50% area", now.steady ? 0.5 : 0.25], ["90% area", now.steady ? 0.25 : 0.12]].map(([name, alpha]) =>
+    `<div class="key"><i style="background:rgba(${rgb},${alpha});border:1px solid rgb(${rgb})"></i>${name}${now.steady ? "" : " (weak)"}</div>`).join("");
+  byId("keyArea").hidden = !state.area;
+  byId("keyAircraft").hidden = state.view !== "aircraft";
+  byId("keyCells").hidden = state.view !== "cells";
+  byId("tip").style.display = "none";
+  map.setProps({ layers: layers() });
+}
+
+function stop() {
+  clearInterval(state.timer);
+  state.timer = null;
+  byId("play").textContent = "Play";
+}
+
+byId("play").addEventListener("click", () => {
+  if (state.timer) return stop();
+  byId("play").textContent = "Pause";
+  state.timer = setInterval(() => show((state.index + 1) % DATA.windows.length), FRAME_MS);
+});
+byId("slider").max = DATA.windows.length - 1;
+byId("slider").addEventListener("input", event => { stop(); show(Number(event.target.value)); });
+for (const input of document.querySelectorAll("[name=view]"))
+  input.addEventListener("change", () => { state.view = input.value; show(state.index); });
+byId("showArea").addEventListener("change", event => { state.area = event.target.checked; show(state.index); });
+
+const largest = Math.max(...DATA.windows.map(now => now.affected / now.aircraft));
+DATA.windows.forEach((now, index) => {
+  const bar = document.createElement("div"), fill = document.createElement("span");
+  bar.className = now.steady ? "" : "weak";
+  bar.title = `${describe(now)}: ${(100 * now.affected / now.aircraft).toFixed(0)}%`;
+  fill.style.height = `${100 * now.affected / now.aircraft / largest}%`;
+  bar.append(fill);
+  bar.addEventListener("click", () => { stop(); show(index); });
+  byId("bars").append(bar);
+});
+const days = new Map();
+for (const now of DATA.windows) days.set(now.start.slice(0, 10), (days.get(now.start.slice(0, 10)) || 0) + 1);
+for (const [day, count] of days) {
+  const label = document.createElement("span");
+  label.style.flexGrow = count;
+  label.textContent = new Date(day).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  byId("days").append(label);
+}
+byId("ramp").innerHTML = STEPS.map(([limit, rgb], i) =>
+  `<span style="flex:1;font-size:12px;text-align:center"><i style="display:block;width:100%;height:12px;background:rgb(${rgb})"></i>${i ? STEPS[i - 1][0] : 0}-${limit}%</span>`).join("");
+byId("credit").textContent = DATA.credit;
+
+// Start in the evening of the first day, when aircraft are many and the estimate is steadier.
+show(Math.max(DATA.windows.findIndex(now => now.start.endsWith("T18:00Z")), 0));
+</script>
+</body>
+</html>

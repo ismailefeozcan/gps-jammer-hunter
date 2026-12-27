@@ -213,6 +213,22 @@ def run_window(job):
     return row | summary, level
 
 
+def locate(dates, region, area, step_km, terrain=None):
+    """One estimate for every time window of the given days.
+
+    Returns the jobs (window, clues, ...) and, in the same order, the results of run_window.
+    """
+    data_box, source_box = AREAS[area]
+    jobs = []
+    for date in dates:
+        points = pd.read_parquet(Path("data") / f"{region}_{date}.parquet")
+        clues = inside(make_clues(prepare_points(points)), data_box)
+        for window, part in clues.groupby(clues["time"].dt.floor(f"{WINDOW_HOURS}h")):
+            jobs.append((window, part, source_box, step_km, terrain))
+    with ProcessPoolExecutor() as pool:
+        return jobs, list(pool.map(run_window, jobs))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dates", nargs="+", default=["2026-12-23"], help="YYYY-MM-DD (UTC)")
@@ -223,18 +239,11 @@ def main():
     parser.add_argument("--out-dir", type=Path, default=Path("docs"))
     args = parser.parse_args()
 
-    data_box, source_box = AREAS[args.area]
+    source_box = AREAS[args.area][1]
     terrain = None
     if not args.no_terrain:
         terrain = Terrain.load(Path("data") / f"terrain_{args.region}.npz")
-    jobs = []
-    for date in args.dates:
-        points = pd.read_parquet(Path("data") / f"{args.region}_{date}.parquet")
-        clues = inside(make_clues(prepare_points(points)), data_box)
-        for window, part in clues.groupby(clues["time"].dt.floor(f"{WINDOW_HOURS}h")):
-            jobs.append((window, part, source_box, args.step_km, terrain))
-    with ProcessPoolExecutor() as pool:
-        results = list(pool.map(run_window, jobs))
+    _, results = locate(args.dates, args.region, args.area, args.step_km, terrain)
     table = pd.DataFrame([row for row, _ in results])
     levels = [level for _, level in results if level is not None]
     if not levels:

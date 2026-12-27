@@ -3,10 +3,18 @@
 An open source tool that looks for GPS/GNSS interference in public ADS-B
 aircraft data, and aims to estimate the likely area of the source.
 
-**Status: stages 1 to 3 of 4 are done.** The tool draws an interference map for
+**Status: all four stages are built. The check with a known real source is still missing.** The tool draws an interference map for
 one region and one day, separates events shared by many aircraft from events of a
-single aircraft, and estimates in which area the source could be. The source estimate
+single aircraft, estimates in which area the source could be, and shows the result on a 3D
+map with a time slider. The source estimate
 is tested on imaginary jammers only. No real position was available to check it.
+
+**[Open the 3D map](https://ismailefeozcan.github.io/gps-jammer-hunter/)** (runs in the browser)
+
+[![3D map with a time slider](docs/demo.gif)](https://ismailefeozcan.github.io/gps-jammer-hunter/)
+
+*20 to 23 December 2026 in three-hour steps. Orange: aircraft with low NIC. Purple: the area where
+one jammer could be, according to the model. Grey: the estimate is weak and is not a location.*
 
 ![Share of aircraft with low NIC over the Baltic region](docs/baltic_2026-12-23.png)
 
@@ -27,7 +35,7 @@ aircraft, a faulty device is more likely.
 - [x] 1. Interference map: share of aircraft with low NIC per map cell, one region, one day
 - [x] 2. Event detection: separate jamming from single aircraft faults
 - [x] 3. Source area estimate: radio horizon, least squares, terrain
-- [ ] 4. 3D map with a time slider
+- [x] 4. 3D map with a time slider
 
 ## Run it
 
@@ -61,6 +69,12 @@ python scripts/locate_source.py --dates 2026-12-23
 The map below uses four days (`--dates 2026-12-20 2026-12-21 2026-12-22 2026-12-23`). To repeat
 the test, also run the first two scripts with `--region germany`, then `evaluate_source.py`.
 It takes about 15 minutes.
+
+Stage 4 writes the data of the 3D map, in about 2 minutes on 4 cores. Then open `docs/index.html` in a browser:
+
+```
+python scripts/build_viewer.py --dates 2026-12-20 2026-12-21 2026-12-22 2026-12-23
+```
 
 `scripts/check_nic_nacp.py` is a smaller script that only checks whether a day
 contains NIC and NACp.
@@ -274,6 +288,8 @@ jammers in the table are new, but the Alps runs use the same traffic days as tha
   windows that start at 03:00, 18:00 and 21:00 stay within 40 km. Even inside the normal search
   area, the daytime points lie about 90 km east of the night ones. That is more likely a
   weakness of the method than a moving source.
+- **The windows from 00:00 to 03:00 are weak too.** In a repeat of the wider search, three of the
+  four moved by about 100 to 590 km. Only 53 to 89 aircraft fly in them, so there are few clues.
 - The typical 90% area is 48,000 km² by day and night together, as large as a small country.
   From 21:00 to 24:00 UTC it is about 5,000 km².
 - In the 12 evening and night windows, the typical point moves less than 15 km when NIC
@@ -295,6 +311,24 @@ roughly, but it is about other events, and it was not used to check a distance.
 
 The planned check with the Denver event of January 2022 is not done, because the data is not
 available yet. It is the only one with a known source, so real accuracy is still **unknown**.
+
+## Stage 4: 3D map with a time slider
+
+The [map](https://ismailefeozcan.github.io/gps-jammer-hunter/) shows 32 windows of three hours. It
+draws the aircraft at their height (12 times larger than real), or the share of affected
+aircraft as columns, and the possible source area on the ground.
+
+- The source is always drawn as an area, never as a point.
+- 20 of the 32 windows are grey and marked as weak: all that start at 00:00, 06:00, 09:00, 12:00
+  and 15:00 UTC. The mark goes by the time of day, because at these hours the area often moves far
+  when a wider region is searched. It was checked for these four days only (`STEADY_HOURS` in
+  `build_viewer.py`), so check it again before using other days or regions.
+- The other 12 windows stayed within 40 km in that check. This means steadier, not correct.
+- The aircraft are ten-minute averages without aircraft addresses.
+
+pydeck has no time slider outside a notebook. The page therefore uses
+[deck.gl](https://deck.gl) directly, the library that pydeck is built on. A copy (MIT license) is in
+`docs/lib/`, so the map needs no other server, no account and no key.
 
 ## Limits
 
@@ -330,8 +364,8 @@ adjustments along the way.
 
 Aircraft data comes from [adsb.lol](https://adsb.lol) and is available under the
 [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
-Data files are not stored in this repository.
-The tables and maps in `docs/` are derived from it and are shared under the same license.
+The raw data files are not stored in this repository.
+The tables, the maps and the data of the 3D map in `docs/` are derived from it and are shared under the same license.
 Borders are from [Natural Earth](https://www.naturalearthdata.com/) (public domain).
 Terrain: produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and
 Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights
