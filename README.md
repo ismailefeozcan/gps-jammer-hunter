@@ -3,9 +3,10 @@
 An open source tool that looks for GPS/GNSS interference in public ADS-B
 aircraft data, and aims to estimate the likely area of the source.
 
-**Status: stages 1 and 2 of 4 are done.** The tool draws an interference map for
-one region and one day, and separates events shared by many aircraft from events
-of a single aircraft. It does not estimate a source yet.
+**Status: stages 1 to 3 of 4 are done.** The tool draws an interference map for
+one region and one day, separates events shared by many aircraft from events of a
+single aircraft, and estimates in which area the source could be. The source estimate
+is tested on imaginary jammers only. No real position was available to check it.
 
 ![Share of aircraft with low NIC over the Baltic region](docs/baltic_2026-12-23.png)
 
@@ -25,7 +26,7 @@ aircraft, a faulty device is more likely.
 
 - [x] 1. Interference map: share of aircraft with low NIC per map cell, one region, one day
 - [x] 2. Event detection: separate jamming from single aircraft faults
-- [ ] 3. Source area estimate: radio horizon, least squares, terrain
+- [x] 3. Source area estimate: radio horizon, least squares, terrain
 - [ ] 4. 3D map with a time slider
 
 ## Run it
@@ -43,6 +44,19 @@ The first script streams about 2.5 GB, but saves only the points inside the
 region: 4 MB for this day. The second script writes the HTML map, the picture and
 the table to `docs/`. The third does the same for the events of stage 2. Run the
 tests with `python -m pytest`.
+
+Stage 3 needs a wider region (about 14 MB per day) and the terrain (about 1 GB is read,
+1 MB is saved):
+
+```
+python scripts/extract_region.py --region baltic_wide --date 2026-12-23
+python scripts/terrain.py --region baltic_wide
+python scripts/locate_source.py --dates 2026-12-23
+```
+
+The map below uses four days (`--dates 2026-12-20 2026-12-21 2026-12-22 2026-12-23`). To repeat
+the test, also run the first two scripts with `--region germany`, then `evaluate_source.py`.
+It takes about 15 minutes.
 
 `scripts/check_nic_nacp.py` is a smaller script that only checks whether a day
 contains NIC and NACp.
@@ -94,15 +108,16 @@ are flights that arrive early in the morning. One possible reason is that their 
 disturbed far away and had not recovered yet. This was not checked.
 
 On 23 December the Baltic region had 600 events: 237 shared, 61 single and
-**302 unclear**. Half of the events cannot be judged, mostly because few other
-aircraft were near. ([interactive map](docs/baltic_2026-12-23_events.html),
+**302 unclear**. Half of the events cannot be judged. In 136 of them fewer than 5 other
+aircraft were near. In the other 166 there were enough aircraft, but the affected share
+was in between. ([interactive map](docs/baltic_2026-12-23_events.html),
 [table](docs/baltic_2026-12-23_events.csv))
 
 Stage 2 also shows something that the daily map hides. West of 17°E, 29 of the 45
 shared events started between 19:00 and 23:00 UTC. The same was true for 52 of 60 on
 20 December and 29 of 36 on 22 December. Averaged over the day, this area looked calm.
 
-### Is a trained model better than the rule? No.
+### Is a trained model better than the rule? Only slightly, and not always.
 
 There are no public labels for real events, so `evaluate_events.py` builds a test. It
 takes real traffic over Germany, where shared low NIC is rare, keeps 10% of the
@@ -119,14 +134,19 @@ false alarm rate as the rule.
 | Random forest, more numbers | 85% | 41% |
 | False alarms (rule) | 5.9% | 1.1% |
 
-The best model gains less than 2 points on jammers like those it was trained on, and
-loses 8 points on smaller ones. The project therefore keeps the rule.
+The table is one random run. Repeated with eight random seeds, the random forest with more
+numbers beat the rule every time on jammers like those it was trained on, by about 4
+points on average. On smaller jammers the result went both ways, from 12 points worse to
+8 points better. The project still keeps the rule: it is easier to understand and check,
+and a small gain on imaginary jammers may not carry over to real ones.
 
 Read these numbers with care. The jammers are imaginary, so the test shows that the
 method works on our simulation, not how often it is right in reality. The search
 distance was widened from one to two hexagons after seeing the first results, on the
-training day and on the test days, so the rule's score is slightly optimistic. The full
-table is in [stage2_test.csv](docs/stage2_test.csv).
+training day and on the test days, so the rule's score is slightly optimistic. Between
+21% and 24% of the simulated events called "single" were really shared. The test traffic is
+also denser than the Baltic traffic: with 5% of the aircraft kept instead of 10%, detection
+falls to 71% and 39%. The full table is in [stage2_test.csv](docs/stage2_test.csv).
 
 ### A check on real data
 
@@ -141,8 +161,10 @@ three days, events with at least 5 other aircraft):
 | single | 202 | 12% | 22% |
 | unclear | 549 | 25% | 29% |
 
-The direction is the same on each of the three days and supports the rule. The
-difference is modest, and it is not proof of jamming.
+This looks like support for the rule, but it is **not**. When "usual" is taken from the same
+hours of the other days, the difference for shared events shrinks to 44% against 39%, which
+could be chance. On 21 December, a day not used before, even the method above shows no
+excess. MLAT-only aircraft therefore neither confirm nor reject the rule.
 
 ### Comparison with GPSJAM
 
@@ -156,6 +178,86 @@ that its own map uses. Its data is not included in this repository.
 
 To repeat the test and the MLAT check, first run `extract_region.py` for 2026-12-20, 2026-12-22 and
 2026-12-23, with `--region germany` and with `--region baltic`.
+
+## Stage 3: where could the source be?
+
+![Possible source area](docs/source_kaliningrad_2026-12-20.png)
+
+*Dark places lie inside the 90% area of almost every three-hour window.
+[Interactive map](docs/source_kaliningrad_2026-12-20.html),
+[table](docs/source_kaliningrad_2026-12-20.csv).*
+
+Each aircraft gives a clue every ten minutes. An aircraft with low NIC must be able to
+"see" the jammer. One with normal NIC is probably below its horizon or far away.
+`locate_source.py` tries every place on an 8 km grid and asks how well one jammer
+there would explain all clues:
+
+1. **Radio horizon.** The Earth is curved, so an aircraft at 10 km height can see a ground
+   antenna up to about 410 km away, and a low aircraft much less.
+2. **Power.** The signal gets weaker with distance. The true power is unknown, so many
+   values are tried and averaged.
+3. **Terrain.** `terrain.py` checks if a hill blocks the path (Copernicus DEM, 1 km cells).
+4. **Least squares** then refines the best grid place to a point.
+5. **Area.** The scores become probabilities. The 90% area is the smallest area that holds
+   90% of the probability.
+
+Aircraft are not independent clues, because the model is wrong in the same way for all of
+them. Counting them fully gave areas that were far too small, so their total weight is
+limited. The limit was set on imaginary jammers of 20 December.
+
+### Test on imaginary jammers
+
+`evaluate_source.py` takes the real routes of 22 and 23 December and gives them new NIC values
+from a jammer at a random known place. The simulation includes things the estimator does
+not know: receivers that differ, aircraft that vanish from ADS-B, slow recovery, faults,
+unknown antenna height and jammers that are on for only part of the time.
+
+| Case (62 to 64 jammers each) | Typical error | 90% of errors below | True place inside the 90% area | Typical 90% area |
+|---|---|---|---|---|
+| Baltic, one jammer: horizon only | 64 km | 280 km | 47% | 13,000 km² |
+| Baltic, one jammer: horizon and power | **28 km** | 80 km | **100%** | 20,000 km² |
+| Baltic with hills, terrain ignored | 29 km | 190 km | 90% | 27,000 km² |
+| Baltic with hills, terrain used | 24 km | 190 km | 95% | 24,000 km² |
+| Alps, terrain ignored | 71 km | 134 km | 72% | 22,000 km² |
+| Alps, terrain used | 44 km | 138 km | **73%** | 13,000 km² |
+| Baltic, **two** jammers | **118 km** | 312 km | **55%** | 30,000 km² |
+
+- The horizon alone is not enough, because many jammers do not reach it.
+- Terrain matters in the mountains and hardly matters in the flat Baltic. In the Alps the
+  "90%" area is too confident, even with terrain.
+- With two jammers the estimate breaks down, and nothing in the output warns about it. (The
+  error is measured to one of the two, so finding the other one counts as a miss.)
+- The usual error ellipse of least squares is not honest here. The formal 95% ellipse
+  contained the true place in 52% of the Baltic cases, and almost never with terrain. This
+  is why the tool shows the grid area instead.
+
+All numbers are in [stage3_test.csv](docs/stage3_test.csv). The simulation and the weight limit
+were improved twice after first results on 20 December and one early Alps run. The test
+jammers in the table are new, but the Alps runs use the same traffic days as that early run.
+
+### Result for the Kaliningrad region, 20 to 23 December 2026
+
+- All 32 windows had enough affected aircraft. The best agreement is around the northern
+  coast of the Kaliningrad region: one place there is inside the 90% area of 97% of the windows.
+- The typical 90% area is 48,000 km² by day and night together, as large as a small country.
+  From 21:00 to 24:00 UTC it is about 5,000 km².
+- In the 12 evening and night windows, the typical point moves less than 15 km when NIC
+  below 6 is used as the limit, or when the eastern, northern or southern edge of the data
+  is cut off.
+- The method does not always point there: imaginary jammers at six places in and around the
+  region were found near their own place, with a typical shift of about 20 km or less.
+
+The last two are side checks without terrain, and they are not part of the scripts.
+
+**What this does not show.** The agreement between windows is not independent proof, because
+the same routes repeat every day and an error of the method would repeat with them. One jammer
+is assumed, and there may be several or moving ones. A
+[study by Gdynia Maritime University](https://www.defensenews.com/global/europe/2025/07/02/researchers-home-in-on-origins-of-russias-baltic-gps-jamming/)
+traced events of spring 2025 to two sites on the coast of the same region. That fits
+roughly, but it is about other events, and it was not used to check a distance.
+
+The planned check with the Denver event of January 2022 is not done, because the data is not
+available yet. It is the only one with a known source, so real accuracy is still **unknown**.
 
 ## Limits
 
@@ -175,9 +277,14 @@ To repeat the test and the MLAT check, first run `extract_region.py` for 2026-12
   cells mean missing data, not a clean signal.
 - Spoofed aircraft may report a wrong position, and would then be counted in the wrong cell.
 - Dark cells show where aircraft were affected, not where a jammer is.
-- Any source estimate will be an area with uncertainty, not an exact point.
+- The source estimate is an area under the assumption of one jammer, not an exact point.
+- Simulated jammers are still cleaner than real ones: a simulated event has about 12 low
+  readings, a real one near Kaliningrad about 4.
+- Aircraft that lose GPS completely are not used as clues, although they may be the closest.
 - The method is not new. It builds on published research, including "Jammer on
-  the Horizon" (Schäfer et al.) and work by the Stanford GPS Lab (Liu et al., 2022).
+  the Horizon" (Schäfer et al.), work by the Stanford GPS Lab (Liu et al., 2022) and
+  [Locating GNSS Interference Sources using ADS-B with Non-linear Least Squares](https://navi.ion.org/content/72/3/navi.716)
+  (NAVIGATION, 2025).
 
 ## Data and license
 
@@ -186,3 +293,6 @@ Aircraft data comes from [adsb.lol](https://adsb.lol) and is available under the
 Data files are not stored in this repository.
 The tables and maps in `docs/` are derived from it and are shared under the same license.
 Borders are from [Natural Earth](https://www.naturalearthdata.com/) (public domain).
+Terrain: produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and
+Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights
+reserved.

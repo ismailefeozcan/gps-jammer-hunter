@@ -1,0 +1,31 @@
+method,cases,median_error_km,error_90_percent_km,inside_50_area,inside_90_area,median_90_area_km2,median_explained,inside_formal_ellipse,scenario
+centre of affected aircraft,64,154.716,276.963,,,,,,calibration
+horizon only,64,45.214,279.454,0.422,0.656,14688.0,0.079,,calibration
+horizon and power,64,20.087,79.847,0.859,1.0,21744.0,0.129,,calibration
+"horizon and power, least squares",64,28.821,91.502,,,,,0.547,calibration
+centre of affected aircraft,64,88.795,138.027,,,,,,"calibration, Alps"
+horizon only,64,142.443,274.814,0.047,0.109,10512.0,0.045,,"calibration, Alps"
+horizon and power,64,60.617,153.272,0.391,0.75,20952.0,0.092,,"calibration, Alps"
+"horizon and power, least squares",64,58.504,189.75,,,,,0.281,"calibration, Alps"
+"horizon, power and terrain",64,30.261,118.889,0.531,0.75,11376.0,0.101,,"calibration, Alps"
+"horizon, power and terrain, least squares",64,33.838,120.248,,,,,0.031,"calibration, Alps"
+centre of affected aircraft,62,149.92,304.54,,,,,,one jammer
+horizon only,62,63.73,279.896,0.323,0.468,13320.0,0.093,,one jammer
+horizon and power,62,27.57,80.1,0.806,1.0,20160.0,0.13,,one jammer
+"horizon and power, least squares",62,24.819,98.304,,,,,0.516,one jammer
+centre of affected aircraft,64,188.266,397.0,,,,,,two jammers
+horizon only,64,143.617,313.19,0.094,0.344,26856.0,0.08,,two jammers
+horizon and power,64,117.969,311.97,0.188,0.547,29664.0,0.099,,two jammers
+"horizon and power, least squares",64,107.782,301.561,,,,,0.109,two jammers
+centre of affected aircraft,63,141.347,265.197,,,,,,Baltic with hills
+horizon only,63,125.658,375.784,0.175,0.365,21456.0,0.067,,Baltic with hills
+horizon and power,63,29.17,189.809,0.778,0.905,26928.0,0.12,,Baltic with hills
+"horizon and power, least squares",63,34.61,196.313,,,,,0.508,Baltic with hills
+"horizon, power and terrain",63,23.764,190.143,0.778,0.952,24192.0,0.131,,Baltic with hills
+"horizon, power and terrain, least squares",63,28.092,165.436,,,,,0.254,Baltic with hills
+centre of affected aircraft,64,85.721,135.72,,,,,,Alps with hills
+horizon only,64,115.163,296.48,0.0,0.125,8712.0,0.026,,Alps with hills
+horizon and power,64,71.102,133.952,0.328,0.719,22464.0,0.089,,Alps with hills
+"horizon and power, least squares",64,72.06,179.864,,,,,0.219,Alps with hills
+"horizon, power and terrain",64,44.222,138.318,0.438,0.734,13248.0,0.1,,Alps with hills
+"horizon, power and terrain, least squares",64,43.501,135.28,,,,,0.016,Alps with hills

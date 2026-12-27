@@ -4,4 +4,6 @@ matplotlib
 pandas
 pyarrow
 pytest
+rasterio
 scikit-learn
+scipy

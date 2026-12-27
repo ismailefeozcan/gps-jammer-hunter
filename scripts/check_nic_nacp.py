@@ -25,6 +25,8 @@ URL = ("https://github.com/adsblol/globe_history_{year}/releases/download/"
 REGIONS = {
     "world": (-90, 90, -180, 180),
     "baltic": (53.0, 60.0, 14.0, 30.0),
+    # Stage 3: a jammer can reach aircraft 400 km away, so look further out.
+    "baltic_wide": (51.0, 62.0, 10.0, 34.0),
     "kaliningrad": (53.5, 56.0, 18.0, 24.0),
     # Little interference expected: used as quiet background in stage 2.
     "germany": (47.0, 54.0, 5.0, 14.0),
